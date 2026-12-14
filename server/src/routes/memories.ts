@@ -18,9 +18,12 @@
  * cannot register another user's object as their own memory, and checks
  * with S3 that the object was really uploaded before saving anything.
  *
- * Liking is a single atomic update ($addToSet to like, $pull to unlike)
- * rather than read, edit, save: two people liking the same memory at once
- * would otherwise overwrite each other's change.
+ * Liking uses guarded atomic updates rather than read, edit, save. The
+ * like update only matches when the user is not in `likes` yet ($addToSet);
+ * if it matches nothing, the unlike update only matches when the user is in
+ * `likes` ($pull). The check and the change happen together in MongoDB, so
+ * concurrent likes never overwrite each other. If neither matches (another
+ * request toggled in between), the current state is returned.
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -138,12 +141,19 @@ router.post('/:id/like', requireAuth, async (req: Request, res: Response) => {
     return;
   }
   const userObjectId = new Types.ObjectId(req.user!.userId);
-  const alreadyLiked = await Memory.exists({ _id: memoryId, likes: userObjectId });
-  const memory = await Memory.findByIdAndUpdate(
-    memoryId,
-    alreadyLiked ? { $pull: { likes: userObjectId } } : { $addToSet: { likes: userObjectId } },
-    { new: true }
+  const liked = await Memory.findOneAndUpdate(
+    { _id: memoryId, likes: { $ne: userObjectId } },
+    { $addToSet: { likes: userObjectId } },
+    { returnDocument: 'after' }
   ).lean();
+  const toggled =
+    liked ??
+    (await Memory.findOneAndUpdate(
+      { _id: memoryId, likes: userObjectId },
+      { $pull: { likes: userObjectId } },
+      { returnDocument: 'after' }
+    ).lean());
+  const memory = toggled ?? (await Memory.findById(memoryId).lean());
   if (!memory) {
     res.status(404).json({ error: 'Memory not found' });
     return;
