@@ -171,7 +171,7 @@ In the top-right corner of the AWS console, pick a region (e.g. `Mumbai (ap-sout
 [
   {
     "AllowedHeaders": ["*"],
-    "AllowedMethods": ["PUT", "GET"],
+    "AllowedMethods": ["POST", "GET"],
     "AllowedOrigins": ["http://localhost:5173"],
     "ExposeHeaders": []
   }

@@ -15,7 +15,7 @@ in MongoDB Atlas.
 ## Features
 
 - Email and password accounts, with bcrypt-hashed passwords and JWT sessions
-- Uploads go straight from the browser to S3 through a presigned URL, so image bytes never pass through the server
+- Uploads go straight from the browser to S3 through a presigned POST form, so image bytes never pass through the server; S3 itself enforces the 10 MB limit and image-only content type
 - Images are served by CloudFront from a private bucket that only CloudFront can read
 - A public feed, newest first, with likes and comments
 - Full-text search across caption, location and activity
@@ -128,8 +128,8 @@ All endpoints return JSON. Authenticated endpoints expect `Authorization: Bearer
 | `POST` | `/api/auth/signup` | – | Create an account. Body: `{ email, password, name }`. Returns `{ token, user }`. |
 | `POST` | `/api/auth/login` | – | Returns `{ token, user }`. |
 | `GET` | `/api/memories?q=<text>` | optional | Newest first, up to 100. `q` runs a text search across caption / location / activity. |
-| `POST` | `/api/memories/upload-url` | required | Body: `{ contentType, fileExtension }`. Returns `{ uploadUrl, s3Key }`. |
-| `POST` | `/api/memories` | required | Body: `{ s3Key, caption, location, activity }`. Returns `{ memory }`. |
+| `POST` | `/api/memories/upload-url` | required | Body: `{ contentType, fileExtension }` (`jpg`, `jpeg`, `png`, `webp`, `gif`, or `heic`). Returns `{ url, fields, s3Key }`: POST the file to `url` as multipart form data with every entry of `fields` first, then `file`. Max 10 MB. |
+| `POST` | `/api/memories` | required | Body: `{ s3Key, caption, location, activity }`. Checks the image exists in S3, then returns `{ memory }`. |
 | `POST` | `/api/memories/:id/like` | required | Toggles a like. Returns `{ memory }`. |
 | `POST` | `/api/memories/:id/comments` | required | Body: `{ text }`. Returns `{ memory }`. |
 

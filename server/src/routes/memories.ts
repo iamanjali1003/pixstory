@@ -4,16 +4,19 @@
  * All memory endpoints:
  *
  *   GET   /                  list memories (newest first), optional ?q= search
- *   POST  /upload-url        get a presigned S3 PUT URL (auth required)
+ *   POST  /upload-url        get a presigned S3 POST form (auth required)
  *   POST  /                  save a memory's metadata after S3 upload succeeds
  *   POST  /:id/like          toggle a like
  *   POST  /:id/comments      add a comment
  *
- * The browser uploads the image bytes directly to S3 using the presigned URL,
- * then calls POST / to persist caption/location/activity along with the s3Key
- * that came back from /upload-url. POST / enforces that the supplied s3Key
- * lives under the caller's own per-user prefix (`memories/<userId>/`) so
- * one user cannot register another user's object as their own memory.
+ * The browser uploads the image bytes directly to S3 using the presigned
+ * POST form, then calls POST / to persist caption/location/activity along
+ * with the s3Key that came back from /upload-url. Only image content types
+ * and the extensions in ALLOWED_EXTENSIONS get an upload form, and S3 itself
+ * rejects files over 10 MB. POST / enforces that the supplied s3Key lives
+ * under the caller's own per-user prefix (`memories/<userId>/`) so one user
+ * cannot register another user's object as their own memory, and checks
+ * with S3 that the object was really uploaded before saving anything.
  *
  * Liking is a single atomic update ($addToSet to like, $pull to unlike)
  * rather than read, edit, save: two people liking the same memory at once
@@ -26,13 +29,19 @@ import { z } from 'zod';
 import { Memory } from '../models/Memory';
 import { User } from '../models/User';
 import { requireAuth, optionalAuth } from '../middleware/auth';
-import { createUploadUrl, imageUrlFor } from '../lib/s3';
+import {
+  ALLOWED_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  createUploadTicket,
+  findUploadedImage,
+  imageUrlFor,
+} from '../lib/s3';
 
 const router = Router();
 
 const uploadUrlSchema = z.object({
-  contentType: z.string().regex(/^image\/(jpeg|png|webp|gif)$/),
-  fileExtension: z.string().min(1).max(6),
+  contentType: z.string().regex(/^image\/(jpeg|png|webp|gif|heic)$/),
+  fileExtension: z.string().trim().toLowerCase().pipe(z.enum(ALLOWED_EXTENSIONS)),
 });
 
 const createMemorySchema = z.object({
@@ -79,7 +88,7 @@ router.get('/', optionalAuth, async (req: Request, res: Response) => {
 
 router.post('/upload-url', requireAuth, async (req: Request, res: Response) => {
   const body = uploadUrlSchema.parse(req.body);
-  const ticket = await createUploadUrl({
+  const ticket = await createUploadTicket({
     userId: req.user!.userId,
     contentType: body.contentType,
     fileExtension: body.fileExtension,
@@ -93,6 +102,16 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
   const expectedPrefix = `memories/${req.user!.userId}/`;
   if (!body.s3Key.startsWith(expectedPrefix) || body.s3Key.includes('..')) {
     res.status(400).json({ error: 'Invalid s3Key' });
+    return;
+  }
+
+  const uploaded = await findUploadedImage(body.s3Key);
+  if (!uploaded) {
+    res.status(400).json({ error: 'Image upload not found. Please upload the image again.' });
+    return;
+  }
+  if (!uploaded.contentType.startsWith('image/') || uploaded.size > MAX_UPLOAD_BYTES) {
+    res.status(400).json({ error: 'Uploaded file is not a supported image' });
     return;
   }
 

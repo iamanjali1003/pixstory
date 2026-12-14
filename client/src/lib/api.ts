@@ -6,6 +6,11 @@
  * Authorization header, base URL, and error shape are handled in one place.
  *
  * The backend base URL comes from VITE_API_URL (see .env.example).
+ *
+ * Image uploads skip the backend: `createUploadUrl` returns a presigned S3
+ * POST form (url + signed fields) and `uploadFileToS3` posts the file to S3
+ * as multipart form data. The signed fields must come before the file, and
+ * S3 rejects anything over the size limit in the signed policy.
  */
 
 import { auth } from './auth';
@@ -35,7 +40,8 @@ export interface Memory {
 }
 
 export interface UploadTicket {
-  uploadUrl: string;
+  url: string;
+  fields: Record<string, string>;
   s3Key: string;
 }
 
@@ -132,12 +138,13 @@ export const api = {
     });
   },
 
-  async uploadFileToS3(uploadUrl: string, file: File): Promise<void> {
-    const res = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': file.type },
-      body: file,
-    });
+  async uploadFileToS3(ticket: UploadTicket, file: File): Promise<void> {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(ticket.fields)) {
+      form.append(name, value);
+    }
+    form.append('file', file);
+    const res = await fetch(ticket.url, { method: 'POST', body: form });
     if (!res.ok) {
       throw new ApiError(res.status, `S3 upload failed (${res.status})`);
     }

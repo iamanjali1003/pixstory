@@ -1,23 +1,39 @@
 /**
  * s3.ts
  * ---------------------------------------------------------------------------
- * Thin wrapper around AWS S3. Exposes two helpers:
+ * Thin wrapper around AWS S3. Exposes three helpers:
  *
- *   - `createUploadUrl`: generates a short-lived presigned PUT URL the
- *     browser uses to upload a file directly to S3 (so the Express server
- *     never proxies image bytes). The bucket stays private — only a signed
- *     request can write to it.
+ *   - `createUploadTicket`: builds a short-lived presigned POST (a URL plus
+ *     signed form fields) the browser uses to upload a file directly to S3,
+ *     so the Express server never proxies image bytes. The signed policy is
+ *     enforced by S3 itself: the upload must be at most 10 MB, its
+ *     Content-Type must start with `image/`, and it can only be written to
+ *     the one key handed out here. The bucket stays private.
+ *
+ *   - `findUploadedImage`: asks S3 (HeadObject) whether an uploaded object
+ *     really exists before a memory is saved for it. Without
+ *     s3:ListBucket permission S3 answers 403 instead of 404 for a missing
+ *     key, so both are treated as "not uploaded".
  *
  *   - `imageUrlFor`: turns an S3 object key into the public CloudFront URL
  *     the browser uses to load the image. The bucket itself is private;
  *     CloudFront (via Origin Access Control) is the only reader, so images
  *     are served fast from the CDN without ever exposing the bucket.
+ *
+ * `ALLOWED_EXTENSIONS` and `MAX_UPLOAD_BYTES` are shared with the routes so
+ * the request validation and the S3 policy always agree.
  */
 
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { S3Client, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { v4 as uuid } from 'uuid';
 import { env } from './env';
+
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'] as const;
+export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
+
+const UPLOAD_TICKET_SECONDS = 300;
 
 const s3 = new S3Client({
   region: env.awsRegion,
@@ -28,26 +44,48 @@ const s3 = new S3Client({
 });
 
 export interface UploadTicket {
-  uploadUrl: string;
+  url: string;
+  fields: Record<string, string>;
   s3Key: string;
 }
 
-export async function createUploadUrl(params: {
+export async function createUploadTicket(params: {
   userId: string;
   contentType: string;
-  fileExtension: string;
+  fileExtension: AllowedExtension;
 }): Promise<UploadTicket> {
-  const safeExt = params.fileExtension.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'bin';
-  const s3Key = `memories/${params.userId}/${uuid()}.${safeExt}`;
+  const s3Key = `memories/${params.userId}/${uuid()}.${params.fileExtension}`;
 
-  const command = new PutObjectCommand({
+  const { url, fields } = await createPresignedPost(s3, {
     Bucket: env.s3Bucket,
     Key: s3Key,
-    ContentType: params.contentType,
+    Conditions: [
+      ['content-length-range', 1, MAX_UPLOAD_BYTES],
+      ['starts-with', '$Content-Type', 'image/'],
+    ],
+    Fields: { 'Content-Type': params.contentType },
+    Expires: UPLOAD_TICKET_SECONDS,
   });
 
-  const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 });
-  return { uploadUrl, s3Key };
+  return { url, fields, s3Key };
+}
+
+export interface UploadedImage {
+  contentType: string;
+  size: number;
+}
+
+export async function findUploadedImage(s3Key: string): Promise<UploadedImage | null> {
+  try {
+    const head = await s3.send(new HeadObjectCommand({ Bucket: env.s3Bucket, Key: s3Key }));
+    return { contentType: head.ContentType ?? '', size: head.ContentLength ?? 0 };
+  } catch (err) {
+    const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === 404 || status === 403) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export function imageUrlFor(s3Key: string): string {

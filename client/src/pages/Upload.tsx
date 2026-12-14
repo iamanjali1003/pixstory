@@ -3,9 +3,13 @@
  * ---------------------------------------------------------------------------
  * Three-step upload flow that never sends image bytes through the backend:
  *
- *   1. Ask the backend for a presigned S3 PUT URL.
- *   2. PUT the file from the browser straight to S3.
+ *   1. Ask the backend for a presigned S3 POST form (url + signed fields).
+ *   2. POST the file from the browser straight to S3 with those fields.
  *   3. POST the metadata (caption / location / activity + s3Key) to /api/memories.
+ *
+ * The file extension sent to the backend comes from the image's MIME type,
+ * not its file name, so it always matches the backend's allowed list. The
+ * 10 MB check here is only for a quick message; S3 enforces the real limit.
  *
  * On success the gallery cache is invalidated so the new memory appears
  * the next time the user visits the Gallery page.
@@ -29,7 +33,12 @@ import {
   CardTitle,
 } from '../components/ui/card';
 
-const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const EXTENSION_FOR_TYPE: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export default function Upload() {
@@ -54,7 +63,7 @@ export default function Upload() {
       setPreviewUrl('');
       return;
     }
-    if (!ACCEPTED_TYPES.has(picked.type)) {
+    if (!EXTENSION_FOR_TYPE[picked.type]) {
       setError('Please pick a JPEG, PNG, WebP, or GIF image.');
       return;
     }
@@ -75,12 +84,11 @@ export default function Upload() {
     setSubmitting(true);
     setError('');
     try {
-      const ext = file.name.split('.').pop() || 'jpg';
       const ticket = await api.createUploadUrl({
         contentType: file.type,
-        fileExtension: ext,
+        fileExtension: EXTENSION_FOR_TYPE[file.type],
       });
-      await api.uploadFileToS3(ticket.uploadUrl, file);
+      await api.uploadFileToS3(ticket, file);
       await api.createMemory({
         s3Key: ticket.s3Key,
         caption,
