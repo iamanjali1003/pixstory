@@ -3,7 +3,9 @@
 A short, plain explanation of how pixStory is built, how it is deployed, and
 which AWS services it uses.
 
-**Live app:** http://Pixstory-env-1.eba-55bqi3ks.ap-south-1.elasticbeanstalk.com
+**Status:** not currently deployed. To try it, run it locally with the steps in
+[README.md](README.md#getting-started), or deploy your own copy with
+[SETUP.md](SETUP.md).
 
 ---
 

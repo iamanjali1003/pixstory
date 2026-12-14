@@ -179,7 +179,7 @@ In the top-right corner of the AWS console, pick a region (e.g. `Mumbai (ap-sout
 ```
 
 > This covers local development. Once the app is live on Elastic Beanstalk, the
-> browser uploads from that same Elastic Beanstalk address, so add your live URL
+> browser uploads from that same Elastic Beanstalk address, so add that URL
 > (e.g. `http://pixstory-prod.eba-xxxx.ap-south-1.elasticbeanstalk.com`) to
 > `AllowedOrigins` too.
 
@@ -433,20 +433,19 @@ environment variables stay set, so it comes back up green on its own.
 
 ---
 
-## Submission checklist
+## Deployment checklist
 
-Before sharing the project:
+After each deploy, check that:
 
-- [ ] **GitHub repo** at `github.com/iamanjali1003/pixstory` is public and pushed up to date
-- [ ] **README.md** reads well and includes the live URL
-- [ ] **Live URL** loads the gallery in the browser
-- [ ] You can **sign up → upload → see the image in the gallery** on the live site
+- [ ] The **Elastic Beanstalk URL** loads the gallery in the browser
+- [ ] You can **sign up → upload → see the image in the gallery** on the deployed site
 - [ ] In DevTools → Network, image requests go to **cloudfront.net** (not s3.amazonaws.com)
+- [ ] The DevTools console shows no **Content-Security-Policy** errors
 - [ ] **Search** filters the gallery (type a caption fragment)
 - [ ] **Like** toggles on/off after login
 - [ ] **Comment** posts and appears immediately
-- [ ] **Health check** at `<live-url>/health` returns `{"ok":true}`
-- [ ] At least one demo photo uploaded so reviewers see something on first load
+- [ ] **Health check** at `<your-eb-url>/health` returns `{"ok":true}`
+- [ ] At least one photo is uploaded so the gallery isn't empty on first load
 
 ---
 
@@ -457,7 +456,7 @@ Before sharing the project:
 | Backend won't start, says `Missing required environment variable: ...` | The `.env` file isn't complete                                           | Re-check Step 3.1                                                        |
 | `MongoServerError: bad auth`                                           | Wrong password in `MONGODB_URI`, or you forgot to create a database user | Atlas → **Database Access** → create user, paste password into the URI   |
 | Backend starts but can't connect: `serverSelectionTimeout`             | Your IP isn't allowlisted in Atlas                                       | Atlas → **Network Access** → Add `0.0.0.0/0`                             |
-| Image upload fails with `SignatureDoesNotMatch`                        | The browser sent a different `Content-Type` than the one we signed       | The code already handles this — if it happens, hard-refresh the browser  |
+| Image upload fails with 403 `Policy Condition failed`                  | The file is over 10 MB or not an image, so S3 rejected it                | Pick a JPEG, PNG, WebP, or GIF under 10 MB                               |
 | Image upload fails with `CORS error` in browser console                | S3 bucket CORS rule doesn't include your origin                          | Step 2.3 — add your origin to the bucket CORS rule                       |
 | Gallery loads but images are broken                                    | CloudFront isn't done deploying, or bucket policy wasn't applied          | Wait 5 more minutes; recreate the distribution with the "recommended" OAC option |
 | Deployed site shows a blank page                                       | The build wasn't copied into `server/public` before zipping              | Redo Steps 4.1 → 4.3, then Upload and deploy                            |

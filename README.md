@@ -12,6 +12,10 @@ API are served together from one server on AWS Elastic Beanstalk. Images are
 stored in Amazon S3 and delivered through CloudFront; accounts and memories live
 in MongoDB Atlas.
 
+The app is not currently deployed. To try it, run it locally with
+[Getting started](#getting-started) below, or deploy your own copy with
+[SETUP.md](SETUP.md).
+
 ## Features
 
 - Email and password accounts, with bcrypt-hashed passwords and JWT sessions
