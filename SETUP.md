@@ -399,6 +399,11 @@ On the **Configure updates, monitoring, and logging** step, add these under
 
 > Don't set `PORT` — Elastic Beanstalk provides it automatically.
 
+> The two AWS keys are optional. Instead of keys, you can give the EC2 instance
+> role from the step above (`aws-elasticbeanstalk-ec2-role`) S3 access to your
+> bucket and leave both keys out; the server then picks up the role's
+> credentials automatically. Set both keys or neither, never just one.
+
 Click **Create**. It takes ~5–10 minutes to launch the instance, install
 dependencies, compile the TypeScript, and start the server.
 

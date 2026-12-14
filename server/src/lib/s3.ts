@@ -25,6 +25,10 @@
  *     CloudFront (via Origin Access Control) is the only reader, so images
  *     are served fast from the CDN without ever exposing the bucket.
  *
+ * The client uses the AWS keys from env.ts when they are set, and otherwise
+ * the SDK's default credential chain (instance role, shared profile), so
+ * no fixed keys are needed on AWS.
+ *
  * `ALLOWED_EXTENSIONS` and `MAX_UPLOAD_BYTES` are shared with the routes so
  * the request validation and the S3 policy always agree.
  */
@@ -40,13 +44,11 @@ export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
 
 const UPLOAD_TICKET_SECONDS = 300;
 
-const s3 = new S3Client({
-  region: env.awsRegion,
-  credentials: {
-    accessKeyId: env.awsAccessKeyId,
-    secretAccessKey: env.awsSecretAccessKey,
-  },
-});
+const s3 = new S3Client(
+  env.awsCredentials
+    ? { region: env.awsRegion, credentials: env.awsCredentials }
+    : { region: env.awsRegion }
+);
 
 export interface UploadTicket {
   url: string;

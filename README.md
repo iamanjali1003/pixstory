@@ -95,7 +95,7 @@ Open http://localhost:5173.
 | `JWT_SECRET` | Long random string. Generate with `openssl rand -hex 32`. |
 | `JWT_EXPIRES_IN` | Token lifetime, e.g. `7d`. |
 | `AWS_REGION` | Region of the S3 bucket, e.g. `ap-south-1`. |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Keys for an IAM user with S3 access. |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Optional. Keys for an IAM user with S3 access; set both or neither. When unset, the server uses the default AWS credential chain, such as an Elastic Beanstalk instance role or a local `aws configure` profile. |
 | `S3_BUCKET` | Bucket that stores uploaded images. |
 | `CLOUDFRONT_DOMAIN` | CloudFront domain that serves images, e.g. `d111abc.cloudfront.net`. |
 | `CORS_ORIGINS` | Allowed origins for local dev, e.g. `http://localhost:5173`. |
