@@ -6,6 +6,12 @@
  * here means no other file ever touches `process.env` directly, so a missing
  * variable surfaces as a clear startup error instead of an undefined value
  * deep inside a request handler.
+ *
+ * TRUST_PROXY is the number of proxies in front of the app whose
+ * X-Forwarded-For header Express should trust, so `req.ip` (used by the
+ * login rate limiter) is the real visitor and not the proxy. It defaults to
+ * 1 in production (Elastic Beanstalk's nginx) and 0 locally, where nothing
+ * sits in front and the header could be forged.
  */
 
 import 'dotenv/config';
@@ -22,9 +28,12 @@ function optional(name: string, fallback = ''): string {
   return process.env[name]?.trim() || fallback;
 }
 
+const nodeEnv = optional('NODE_ENV', 'development');
+
 export const env = {
   port: Number(optional('PORT', '4000')),
-  nodeEnv: optional('NODE_ENV', 'development'),
+  nodeEnv,
+  trustProxy: Number(optional('TRUST_PROXY', nodeEnv === 'production' ? '1' : '0')),
 
   mongoUri: required('MONGODB_URI'),
 

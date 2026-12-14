@@ -15,6 +15,11 @@
  *     s3:ListBucket permission S3 answers 403 instead of 404 for a missing
  *     key, so both are treated as "not uploaded".
  *
+ *   - `uploadOrigin`: the https origin the browser posts uploads to, used
+ *     by the Content-Security-Policy in index.ts. Bucket names with dots
+ *     use the path-style host, as the SDK does, because a dotted
+ *     virtual-hosted name would not match S3's TLS certificate.
+ *
  *   - `imageUrlFor`: turns an S3 object key into the public CloudFront URL
  *     the browser uses to load the image. The bucket itself is private;
  *     CloudFront (via Origin Access Control) is the only reader, so images
@@ -86,6 +91,13 @@ export async function findUploadedImage(s3Key: string): Promise<UploadedImage | 
     }
     throw err;
   }
+}
+
+export function uploadOrigin(): string {
+  const regionalHost = `s3.${env.awsRegion}.amazonaws.com`;
+  return env.s3Bucket.includes('.')
+    ? `https://${regionalHost}`
+    : `https://${env.s3Bucket}.${regionalHost}`;
 }
 
 export function imageUrlFor(s3Key: string): string {

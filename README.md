@@ -99,6 +99,7 @@ Open http://localhost:5173.
 | `S3_BUCKET` | Bucket that stores uploaded images. |
 | `CLOUDFRONT_DOMAIN` | CloudFront domain that serves images, e.g. `d111abc.cloudfront.net`. |
 | `CORS_ORIGINS` | Allowed origins for local dev, e.g. `http://localhost:5173`. |
+| `TRUST_PROXY` | Optional. How many proxies sit in front of the app, so the login rate limit sees the real visitor IP. Defaults to `1` in production (Elastic Beanstalk's nginx) and `0` locally. |
 
 #### `client/.env.local`
 

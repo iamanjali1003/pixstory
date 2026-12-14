@@ -2,7 +2,7 @@
  * index.ts
  * ---------------------------------------------------------------------------
  * Entry point for the pixstory backend. Wires together:
- *   - JSON body parser + CORS
+ *   - helmet security headers, JSON body parser + CORS
  *   - the built React app served as static files (single-origin hosting)
  *   - /health             liveness probe used by Elastic Beanstalk
  *   - /api/auth           signup / login
@@ -15,6 +15,15 @@
  * Serving the frontend and API from the same origin means no CORS and no
  * mixed-content issues in the browser.
  *
+ * helmet keeps its default headers with a Content-Security-Policy tuned for
+ * this app: scripts, styles and API calls come from this origin, images may
+ * also come from the CloudFront domain (plus data:/blob: for the upload
+ * preview), and fetch may also reach the S3 bucket for direct uploads. Both
+ * hosts are built from the S3_BUCKET, AWS_REGION and CLOUDFRONT_DOMAIN env
+ * vars. upgrade-insecure-requests is turned off because the Elastic
+ * Beanstalk URL is plain HTTP and the browser would otherwise try to load
+ * the app's own JS and CSS over HTTPS and fail.
+ *
  * Connects to MongoDB before starting the HTTP listener so that failed DB
  * configuration crashes the process immediately instead of accepting
  * traffic and returning 500s.
@@ -23,8 +32,10 @@
 import path from 'path';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { env } from './lib/env';
 import { connectDatabase } from './lib/db';
+import { uploadOrigin } from './lib/s3';
 import authRoutes from './routes/auth';
 import memoryRoutes from './routes/memories';
 import { notFound, errorHandler } from './middleware/error';
@@ -35,7 +46,19 @@ async function main(): Promise<void> {
   await connectDatabase();
 
   const app = express();
+  app.set('trust proxy', env.trustProxy);
 
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          imgSrc: ["'self'", 'data:', 'blob:', `https://${env.cloudfrontDomain}`],
+          connectSrc: ["'self'", uploadOrigin()],
+          upgradeInsecureRequests: null,
+        },
+      },
+    })
+  );
   app.use(
     cors({
       origin: env.corsOrigins,

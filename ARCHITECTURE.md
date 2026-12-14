@@ -122,6 +122,11 @@ bytes themselves.
 - Passwords are hashed with **bcrypt**; the server never stores plain passwords.
 - Sign-in returns a **JWT** that the browser keeps and sends on later requests.
 - Browsing the feed needs no account; uploading, liking, and commenting do.
+- Sign-up and login are rate limited to **10 requests per 15 minutes per IP**
+  to slow down password guessing.
+- **helmet** adds standard security headers, including a Content-Security-Policy
+  that only allows scripts from the app itself, images from the app and the
+  CloudFront domain, and uploads to the S3 bucket.
 - The S3 bucket is private; images are reachable only through CloudFront.
 - AWS keys and the database connection string live in Elastic Beanstalk
   environment variables, never in the code or the Git repository.
